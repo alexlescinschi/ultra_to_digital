@@ -1,0 +1,11 @@
+# Romanian translation for Ultra eShop Sync
+msgid ""
+msgstr ""
+"Project-Id-Version: Ultra eShop Sync 1.0.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-06-18\n"
+"Language-Team: Romanian\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: ro\n"
