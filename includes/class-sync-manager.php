@@ -153,6 +153,55 @@ class UESync_Sync_Manager {
         }
     }
 
+    public function run_page_sync($offset, $limit) {
+        if (!uesync_get_lock()) {
+            return ['success' => false, 'message' => 'Sync in desfasurare.'];
+        }
+
+        set_time_limit(0);
+        wp_raise_memory_limit('admin');
+
+        try {
+            $settings = uesync_get_settings();
+            if (empty($settings['api_email']) || empty($settings['api_password'])) {
+                uesync_release_lock();
+                return ['success' => false, 'message' => 'Credentiale API lipsa.'];
+            }
+
+            if (!class_exists('WooCommerce')) {
+                uesync_release_lock();
+                return ['success' => false, 'message' => 'WooCommerce nu este activ.'];
+            }
+
+            $this->api = new UESync_API();
+            if (!$this->api->authenticate()) {
+                uesync_release_lock();
+                return ['success' => false, 'message' => 'Autentificare API esuata.'];
+            }
+
+            $category_sync = new UESync_Category_Sync($this->api);
+            $brand_sync    = new UESync_Brand_Sync($this->api);
+            $product_sync  = new UESync_Product_Sync($this->api, $category_sync, $brand_sync);
+
+            if ($offset === 0) {
+                UESync_Logger::info('=== Page sync: initial (categories + brands + products) ===');
+                $category_sync->sync_all();
+                $brand_sync->sync_all();
+            } else {
+                UESync_Logger::info('=== Page sync: offset ' . $offset . ' ===');
+            }
+
+            $result = $product_sync->sync_one_page($offset, $limit);
+            uesync_release_lock();
+            return $result;
+
+        } catch (\Exception $e) {
+            UESync_Logger::error('Page sync exception: ' . $e->getMessage());
+            uesync_release_lock();
+            return ['success' => false, 'message' => $e->getMessage()];
+        }
+    }
+
     public function run_scheduled_sync() {
         return $this->run_delta_sync();
     }

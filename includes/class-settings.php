@@ -54,16 +54,31 @@ class UESync_Settings {
         }
         check_admin_referer('uesync_full_sync_nonce');
 
-        $php_bin = uesync_get_php_binary();
+        $php_bin   = uesync_get_php_binary();
         $cron_path = UESYNC_PATH . 'cron.php';
+        $log_file  = WP_CONTENT_DIR . '/ultra-sync.log';
+        $limit     = UESYNC_PRODUCTS_PER_PAGE;
 
         if (empty($php_bin)) {
             $manager = new UESync_Sync_Manager();
             $result = $manager->run_full_sync();
         } else {
-            $cmd = 'nohup ' . escapeshellcmd($php_bin) . ' ' . escapeshellarg($cron_path) . ' --full-sync > ' . escapeshellarg(WP_CONTENT_DIR . '/ultra-sync.log') . ' 2>&1 &';
+            $php  = escapeshellcmd($php_bin);
+            $path = escapeshellarg($cron_path);
+            $log  = escapeshellarg($log_file);
+
+            $cmd = "nohup bash -c '"
+                 . "o=0; while true; do "
+                 . "echo \"--- PAGE \$o ---\" >> $log; "
+                 . "out=\$($php $path --full-sync --offset=\$o --limit=$limit 2>&1); "
+                 . "echo \"\$out\" >> $log; "
+                 . "if echo \"\$out\" | grep -q \"\\\"completed\\\":true\"; then break; fi; "
+                 . "o=\$((o + $limit)); "
+                 . "done"
+                 . "' > /dev/null 2>&1 &";
+
             shell_exec($cmd);
-            $result = ['success' => true, 'message' => 'Sync complet pornit in background (25-40 min). Verificati logul: wp-content/ultra-sync.log'];
+            $result = ['success' => true, 'message' => 'Sync complet pornit in background (~15 min, 100 produse/proces). Log: wp-content/ultra-sync.log'];
         }
 
         $notice = $result['success'] ? 'success' : 'error';

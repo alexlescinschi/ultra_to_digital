@@ -92,6 +92,67 @@ class UESync_Product_Sync {
         return $stats;
     }
 
+    public function sync_one_page($offset, $limit) {
+        UESync_Logger::info('Page sync', ['offset' => $offset, 'limit' => $limit]);
+
+        $params = ['limit' => $limit, 'offset' => $offset];
+        if ($this->settings['only_in_stock']) {
+            $params['in_stock'] = 'true';
+        }
+        $result = $this->api->get_products($params);
+
+        if (!$result['success']) {
+            UESync_Logger::error('Page fetch failed', ['offset' => $offset]);
+            return ['success' => false, 'completed' => false, 'next_offset' => $offset, 'processed' => 0, 'message' => 'API error'];
+        }
+
+        $products = $result['data'] ?? [];
+
+        if (empty($products)) {
+            UESync_Logger::info('No more products, sync complete');
+            uesync_update_sync_state([
+                'full_sync_complete' => true,
+                'last_full_sync'     => current_time('mysql'),
+            ]);
+            return ['success' => true, 'completed' => true, 'next_offset' => $offset, 'processed' => 0, 'message' => 'No more products'];
+        }
+
+        $processed = 0;
+        foreach ($products as $index => $product_data) {
+            $res = $this->sync_single_product($product_data);
+            if ($res !== 'skipped') {
+                $processed++;
+            }
+
+            if ($index > 0 && $index % 50 === 0) {
+                wp_cache_flush();
+                if (function_exists('gc_collect_cycles')) {
+                    gc_collect_cycles();
+                }
+            }
+        }
+
+        $page_complete = count($products) < $limit;
+        $next_offset = $offset + $limit;
+
+        if ($page_complete) {
+            uesync_update_sync_state([
+                'full_sync_complete' => true,
+                'last_full_sync'     => current_time('mysql'),
+            ]);
+        }
+
+        UESync_Logger::info('Page done', ['processed' => $processed, 'complete' => $page_complete]);
+
+        return [
+            'success'     => true,
+            'completed'   => $page_complete,
+            'next_offset' => $next_offset,
+            'processed'   => $processed,
+            'message'     => $page_complete ? 'Sync terminat' : 'Pagina procesata',
+        ];
+    }
+
     public function sync_single_product($product_data) {
         $ultra_code = $product_data['ultra_code'] ?? '';
         $ultra_uuid = $product_data['ultra_uuid'] ?? '';

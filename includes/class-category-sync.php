@@ -12,6 +12,13 @@ class UESync_Category_Sync {
         $this->api      = $api;
         $this->settings = uesync_get_settings();
         $this->lang     = $this->settings['language'];
+        $this->hierarchy_map = get_option('uesync_category_hierarchy_map', []);
+    }
+
+    public function __destruct() {
+        if (!empty($this->hierarchy_map)) {
+            update_option('uesync_category_hierarchy_map', $this->hierarchy_map);
+        }
     }
 
     public function sync_all() {
