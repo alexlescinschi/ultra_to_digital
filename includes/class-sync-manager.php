@@ -67,6 +67,11 @@ class UESync_Sync_Manager {
             $this->finish_log($status, $total_processed, $total_created, $total_updated);
             UESync_DB::cleanup_old_logs(100);
 
+            if ($complete) {
+                $cleanup = UESync_DB::run_post_sync_cleanup();
+                UESync_Logger::info('Post-sync cleanup done', $cleanup);
+            }
+
             uesync_release_lock();
 
             $msg = $complete
@@ -192,6 +197,12 @@ class UESync_Sync_Manager {
             }
 
             $result = $product_sync->sync_one_page($offset, $limit);
+
+            if (!empty($result['completed'])) {
+                $cleanup = UESync_DB::run_post_sync_cleanup();
+                UESync_Logger::info('Post-sync cleanup done', $cleanup);
+            }
+
             uesync_release_lock();
             return $result;
 

@@ -9,6 +9,9 @@ class UESync_Settings {
         add_action('admin_post_uesync_full_sync', [__CLASS__, 'handle_full_sync']);
         add_action('admin_post_uesync_test_connection', [__CLASS__, 'handle_test_connection']);
         add_action('admin_post_uesync_reset_state', [__CLASS__, 'handle_reset_state']);
+        add_action('admin_post_uesync_cleanup_cache', [__CLASS__, 'handle_cleanup_cache']);
+        add_action('admin_post_uesync_cleanup_attributes', [__CLASS__, 'handle_cleanup_attributes']);
+        add_action('admin_post_uesync_cleanup_images', [__CLASS__, 'handle_cleanup_images']);
     }
 
     public static function add_menu() {
@@ -118,6 +121,47 @@ class UESync_Settings {
         uesync_release_lock();
 
         set_transient('uesync_admin_notice', ['success', 'Starea de sincronizare a fost resetata. Urmatorul sync va fi complet.'], 60);
+        wp_redirect(admin_url('options-general.php?page=ultra-eshop-sync'));
+        exit;
+    }
+
+    public static function handle_cleanup_cache() {
+        if (!current_user_can('manage_options')) wp_die('Unauthorized');
+        check_admin_referer('uesync_cleanup_cache_nonce');
+
+        $deleted = UESync_DB::cleanup_wc_lookup_tables();
+        UESync_DB::cleanup_orphaned_product_meta();
+
+        set_transient('uesync_admin_notice', ['success', "Cache-uri WooCommerce curatate ({$deleted} intrari)."], 60);
+        wp_redirect(admin_url('options-general.php?page=ultra-eshop-sync'));
+        exit;
+    }
+
+    public static function handle_cleanup_attributes() {
+        if (!current_user_can('manage_options')) wp_die('Unauthorized');
+        check_admin_referer('uesync_cleanup_attributes_nonce');
+
+        $attrs = UESync_DB::cleanup_empty_attribute_taxonomies();
+        $brands = UESync_DB::cleanup_empty_brand_terms();
+
+        set_transient('uesync_admin_notice', ['success', "Curatare: {$attrs} atribute goale, {$brands} branduri goale."], 60);
+        wp_redirect(admin_url('options-general.php?page=ultra-eshop-sync'));
+        exit;
+    }
+
+    public static function handle_cleanup_images() {
+        if (!current_user_can('manage_options')) wp_die('Unauthorized');
+        check_admin_referer('uesync_cleanup_images_nonce');
+
+        $ids = UESync_DB::cleanup_orphaned_attachment_ids();
+        $count = 0;
+        foreach ($ids as $id) {
+            if (wp_delete_attachment((int) $id, true)) {
+                $count++;
+            }
+        }
+
+        set_transient('uesync_admin_notice', ['success', "{$count} imagini orfane sterse din Media Library."], 60);
         wp_redirect(admin_url('options-general.php?page=ultra-eshop-sync'));
         exit;
     }
@@ -334,6 +378,28 @@ class UESync_Settings {
                             <?php wp_nonce_field('uesync_reset_state_nonce'); ?>
                             <input type="hidden" name="action" value="uesync_reset_state">
                             <button type="submit" class="button button-link-delete">Reseteaza stare</button>
+                        </form>
+                    </td>
+                </tr>
+                <tr>
+                    <th>Curatare<br>
+                        <small style="font-weight:normal;">Elimina datele orfane ramase dupa sincronizari.</small>
+                    </th>
+                    <td>
+                        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline;margin-right:6px;">
+                            <?php wp_nonce_field('uesync_cleanup_cache_nonce'); ?>
+                            <input type="hidden" name="action" value="uesync_cleanup_cache">
+                            <button type="submit" class="button button-small">Curata cache WC</button>
+                        </form>
+                        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline;margin-right:6px;">
+                            <?php wp_nonce_field('uesync_cleanup_attributes_nonce'); ?>
+                            <input type="hidden" name="action" value="uesync_cleanup_attributes">
+                            <button type="submit" class="button button-small">Curata atribute goale</button>
+                        </form>
+                        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline;">
+                            <?php wp_nonce_field('uesync_cleanup_images_nonce'); ?>
+                            <input type="hidden" name="action" value="uesync_cleanup_images">
+                            <button type="submit" class="button button-small" onclick="return confirm('Sigur? Aceasta actiune sterge definitiv imaginile orfane.');">Curata imagini orfane</button>
                         </form>
                     </td>
                 </tr>
